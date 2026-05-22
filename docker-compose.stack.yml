@@ -1,0 +1,27 @@
+# Stack conjunto: frontend + proxy nginx hacia APIs ya levantadas en ventas-net y despachos-net.
+# Requisito: ejecutar antes docker compose en cada microservicio del repo backend.
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_VENTAS_API_URL: ""
+        VITE_DESPACHOS_API_URL: ""
+    image: innovatech/frontend-despacho:stack
+    container_name: frontend-despacho-stack
+    restart: unless-stopped
+    ports:
+      - "${FRONT_PORT:-3001}:8080"
+    networks:
+      - ventas-net
+      - despachos-net
+
+networks:
+  ventas-net:
+    external: true
+    name: ventas-net
+  despachos-net:
+    external: true
+    name: despachos-net

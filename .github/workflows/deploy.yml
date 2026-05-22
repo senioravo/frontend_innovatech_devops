@@ -1,0 +1,92 @@
+# Punto 3 EP2 — CI/CD: build → push ECR → deploy EC2 (rama deploy)
+name: CI/CD Frontend Despacho
+
+on:
+  push:
+    branches:
+      - deploy
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'innovatech/frontend-despacho' }}
+  CONTAINER_NAME: frontend-despacho
+  HOST_PORT: ${{ vars.FRONT_HOST_PORT || '80' }}
+
+jobs:
+  build-push-deploy:
+    name: Build, publicar en ECR y desplegar en EC2
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar credenciales AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Crear repositorio ECR si no existe
+        run: |
+          aws ecr describe-repositories --repository-names "${{ env.ECR_REPOSITORY }}" 2>/dev/null \
+            || aws ecr create-repository --repository-name "${{ env.ECR_REPOSITORY }}" --image-scanning-configuration scanOnPush=true
+
+      - name: Build y push imagen Docker
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+          VITE_VENTAS_API_URL: ${{ secrets.VITE_VENTAS_API_URL }}
+          VITE_DESPACHOS_API_URL: ${{ secrets.VITE_DESPACHOS_API_URL }}
+        run: |
+          IMAGE_URI="$ECR_REGISTRY/${{ env.ECR_REPOSITORY }}"
+          docker build \
+            --build-arg VITE_API_BASE_URL= \
+            --build-arg VITE_VENTAS_API_URL="$VITE_VENTAS_API_URL" \
+            --build-arg VITE_DESPACHOS_API_URL="$VITE_DESPACHOS_API_URL" \
+            -t "$IMAGE_URI:$IMAGE_TAG" \
+            -t "$IMAGE_URI:latest" \
+            .
+          docker push "$IMAGE_URI:$IMAGE_TAG"
+          docker push "$IMAGE_URI:latest"
+          echo "IMAGE_URI=$IMAGE_URI:latest" >> "$GITHUB_ENV"
+
+      - name: Copiar script de despliegue a EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          source: scripts/ec2-deploy.sh
+          target: /tmp/innovatech-frontend
+
+      - name: Desplegar en EC2 (frontend público)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          IMAGE_URI: ${{ env.IMAGE_URI }}
+          AWS_REGION: ${{ env.AWS_REGION }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          envs: IMAGE_URI,AWS_REGION
+          script: |
+            set -e
+            export AWS_REGION
+            chmod +x /tmp/innovatech-frontend/ec2-deploy.sh
+            /tmp/innovatech-frontend/ec2-deploy.sh "$IMAGE_URI" "${{ env.CONTAINER_NAME }}" "${{ env.HOST_PORT }}"
+
+      - name: Resumen del pipeline
+        run: |
+          echo "### Pipeline Frontend" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Rama:** deploy" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Imagen:** ${{ env.IMAGE_URI }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Puerto host:** ${{ env.HOST_PORT }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **EC2:** ${{ secrets.EC2_HOST }}" >> "$GITHUB_STEP_SUMMARY"
