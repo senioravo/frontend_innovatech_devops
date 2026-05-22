@@ -10,6 +10,11 @@ AWS_REGION="${AWS_REGION:-us-east-1}"
 ECR_REGISTRY="${IMAGE_URI%%/*}"
 
 echo "==> Login ECR en EC2..."
+if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
+  echo "ERROR: Faltan AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY en la EC2 (el workflow debe exportarlas)." >&2
+  exit 1
+fi
+export AWS_DEFAULT_REGION="${AWS_REGION}"
 aws ecr get-login-password --region "$AWS_REGION" \
   | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 

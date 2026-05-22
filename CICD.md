@@ -16,17 +16,23 @@ Archivo: `.github/workflows/deploy.yml`
 
 ## Secrets
 
-| Secret | Uso |
-|--------|-----|
-| `AWS_ACCESS_KEY_ID` | Credenciales AWS |
-| `AWS_SECRET_ACCESS_KEY` | Credenciales AWS |
-| `EC2_HOST` | IP pública o dominio de la EC2 frontend |
-| `EC2_USER` | Usuario SSH |
-| `EC2_SSH_PRIVATE_KEY` | Clave privada PEM |
-| `VITE_VENTAS_API_URL` | URL base API ventas en build de producción (ej. `http://<ip-backend-privada>:8080`) |
-| `VITE_DESPACHOS_API_URL` | URL base API despachos (ej. `http://<ip-backend-privada>:8081`) |
+| Secret | Valor (tu entorno) |
+|--------|---------------------|
+| `AWS_ACCESS_KEY_ID` | Learner Lab (sesión actual) |
+| `AWS_SECRET_ACCESS_KEY` | Learner Lab |
+| `EC2_HOST` | `44.200.204.138` (EC2 frontend pública) |
+| `EC2_USER` | `ec2-user` |
+| `EC2_SSH_PRIVATE_KEY` | `.pem` completo (misma clave que backend) |
+| `VITE_VENTAS_API_URL` | `http://32.192.232.98:8080` |
+| `VITE_DESPACHOS_API_URL` | `http://32.192.232.98:8081` |
 
-## Variables (opcionales)
+Las URLs `VITE_*` las usa el **navegador**; deben ser la IP **pública** del backend y los SG deben permitir 8080/8081 desde Internet (o desde donde pruebes).
+
+## Reinicio Learner Lab
+
+Actualizar claves AWS y, si cambian, `EC2_HOST` y las URLs `VITE_*`.
+
+## Variables (opcionales)   
 
 | Variable | Default | Descripción |
 |----------|---------|-------------|
@@ -36,7 +42,8 @@ Archivo: `.github/workflows/deploy.yml`
 
 ## Requisitos EC2 frontend
 
-- Docker y AWS CLI (pull ECR).
+- Docker y AWS CLI instalados.
+- El paso de deploy exporta las credenciales AWS del lab a la EC2 para `docker pull` desde ECR (no hace falta IAM role si el workflow está actualizado).
 - Security Group: puerto **80** (o `FRONT_HOST_PORT`) abierto desde `0.0.0.0/0` o según política del curso.
 - Las URLs en `VITE_*` deben ser alcanzables **desde el navegador del usuario** (típicamente IP/DNS del backend accesible según arquitectura EP1).
 
